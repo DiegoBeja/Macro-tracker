@@ -1,0 +1,38 @@
+version: '3.8'
+
+services:
+  # Servidor Backend (Node.js)
+  app-backend:
+    build: ./backend
+    container_name: ia-backend
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - OLLAMA_HOST=http://host.docker.internal:11434
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  # Servidor Frontend (React PWA)
+  app-frontend:
+    build: ./frontend
+    container_name: ia-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - app-backend
+    restart: unless-stopped
+
+  ngrok:
+    image: ngrok/ngrok:latest
+    container_name: ia-ngrok
+    restart: unless-stopped
+    environment:
+      NGROK_AUTHTOKEN: 3Js4ZyCGh9n3aGnnCeJsuCI4VWp_45SrXr5z5hBhyoM7wkjJi
+    command:
+      - "http"
+      - "--domain=skillful-effort-garnish.ngrok-free.dev"
+      - "app-frontend:80"
+    depends_on:
+      - app-frontend
