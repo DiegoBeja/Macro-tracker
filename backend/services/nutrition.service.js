@@ -1,11 +1,11 @@
 const API_BASE_URL = "https://api.nal.usda.gov/fdc/v1";
 const API_KEY = process.env.USDA_API_KEY 
 const ESSENTIAL_NUTRIENTS = [
-    "Energy",
-    "Protein",
-    "Total lipid (fat)",
-    "Carbohydrate, by difference",
-    "Fiber, total dietary",
+    { label: "Energy", ids: [2048, 2047, 1008], defaultUnit: "KCAL" },
+    { label: "Protein", ids: [1003], defaultUnit: "G" },
+    { label: "Total lipid (fat)", ids: [1004], defaultUnit: "G" },
+    { label: "Carbohydrate, by difference", ids: [1005], defaultUnit: "G" },
+    { label: "Fiber, total dietary", ids: [1079], defaultUnit: "G" },
 ];
 
 export async function getFoodNutrition(fcdId, {signal} = {}){
@@ -43,13 +43,19 @@ export async function getFoodNutrition(fcdId, {signal} = {}){
 }
 
 export function getEssentialNutrients(food) {
-    return food.foodNutrients
-        .filter(nutrient =>
-            ESSENTIAL_NUTRIENTS.includes(nutrient.nutrient.name)
-        )
-        .map(nutrient => ({
-            name: nutrient.nutrient.name,
-            amount: nutrient.amount,
-            unit: nutrient.nutrient.unitName,
-        }));
+    const list = food?.foodNutrients ?? [];
+
+    return ESSENTIAL_NUTRIENTS.map((target) => {
+        const found = target.ids
+            .map((id) =>
+                list.find((n) => (n?.nutrient?.id ?? n?.nutrientId) === id)
+            )
+            .find(Boolean);
+
+        return {
+            name: target.label,
+            amount: found ? (found.amount ?? found.value ?? 0) : 0,
+            unit: found?.nutrient?.unitName ?? found?.unitName ?? target.defaultUnit,
+        };
+    });
 }

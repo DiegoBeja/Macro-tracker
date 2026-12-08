@@ -72,36 +72,54 @@ No hay MongoDB, PostgreSQL, SQLite, Prisma, Mongoose ni otro sistema de persiste
 
 ```text
 Macro-tracker/
+├── .gitignore
+├── CONTEXTO_PROYECTO.md
+├── docker-compose.yml
 ├── backend/
+│   ├── .env
+│   ├── config/
+│   │   └── nutritionApi.js
+│   ├── controllers/
+│   │   └── chat.controller.js
 │   ├── Dockerfile
 │   ├── index.js
 │   ├── package.json
-│   └── package-lock.json
-├── frontend/
-│   ├── public/
-│   │   ├── favicon.svg
-│   │   └── icons.svg
-│   ├── src/
-│   │   ├── assets/
-│   │   │   ├── hero.png
-│   │   │   ├── react.svg
-│   │   │   └── vite.svg
-│   │   ├── App.css
-│   │   ├── App.jsx
-│   │   ├── index.css
-│   │   └── main.jsx
-│   ├── Dockerfile
-│   ├── index.html
-│   ├── nginx.conf
-│   ├── package.json
 │   ├── package-lock.json
-│   ├── vite.config.js
-│   └── README.md
-├── docker-compose.yml
-└── CONTEXTO_PROYECTO.md
+│   ├── routes/
+│   │   └── chat.routes.js
+│   ├── services/
+│   │   ├── calculation.service.js
+│   │   ├── foodParser.service.js
+│   │   ├── foodSearch.service.js
+│   │   └── nutrition.service.js
+│   ├── test.js
+│   └── utils/
+│       └── foodNormalizer.js
+└── frontend/
+    ├── .gitignore
+    ├── .oxlintrc.json
+    ├── Dockerfile
+    ├── index.html
+    ├── nginx.conf
+    ├── package.json
+    ├── package-lock.json
+    ├── README.md
+    ├── vite.config.js
+    ├── public/
+    │   ├── favicon.svg
+    │   └── icons.svg
+    └── src/
+        ├── App.css
+        ├── App.jsx
+        ├── index.css
+        ├── main.jsx
+        └── assets/
+            ├── hero.png
+            ├── react.svg
+            └── vite.svg
 ```
 
-`backend/node_modules` y `frontend/node_modules` no forman parte de la arquitectura ni deberían modificarse directamente.
+El árbol refleja los archivos y carpetas presentes en el repositorio. Se omiten `node_modules/` y los metadatos internos de Git.
 
 ## 4. Archivos importantes
 

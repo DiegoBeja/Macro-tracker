@@ -1,6 +1,7 @@
 const API_BASE_URL = "https://api.nal.usda.gov/fdc/v1";
 const API_KEY = process.env.USDA_API_KEY 
 
+//dataType has to be either Foundation or Branded
 export async function foodSearch(query, dataType, {pageSize = 10, signal} = {}){
     const trimmedQuery = query?.trim();
     const trimmedDataType = typeof dataType === "string" ? dataType.trim() : "";
