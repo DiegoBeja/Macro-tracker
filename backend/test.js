@@ -30,36 +30,28 @@
 
 // test();
 
-import { sumFoods } from "./services/calculation.service.js"; // ajusta la ruta si está en otro lado
+import 'dotenv/config';
+import { mealsParse } from './services/foodParser.service.js';
 
-// Supongamos que estos dos arreglos ya salieron de foodCalculation(nutritions, userGrams)
-const polloCalculado = [
-    { name: "Energy", amount: 168, unit: "KCAL" },
-    { name: "Protein", amount: 33.75, unit: "G" },
-    { name: "Total lipid (fat)", amount: 2.9, unit: "G" },
-    { name: "Carbohydrate, by difference", amount: 0, unit: "G" },
-    { name: "Fiber, total dietary", amount: 0, unit: "G" },
+const casosDePrueba = [
+  [{ role: 'user', content: '150g de avena cruda' }],
+  [{ role: 'user', content: '2 huevos medianos y 1 huevo grande' }],
+  [{ role: 'user', content: '2 huevos pequeños cocidos y 1 taza de arroz cocido' }],
+  [{ role: 'user', content: 'hola, ¿cómo estás?' }],
+  [
+    { role: 'user', content: 'comí 100g de pollo' },
+    { role: 'assistant', content: '¿Era crudo o cocido?' },
+    { role: 'user', content: 'cocido, a la plancha' },
+  ],
 ];
 
-const arrozCalculado = [
-    { name: "Energy", amount: 195, unit: "KCAL" },
-    { name: "Protein", amount: 4.05, unit: "G" },
-    { name: "Total lipid (fat)", amount: 0.42, unit: "G" },
-    { name: "Carbohydrate, by difference", amount: 42.3, unit: "G" },
-    { name: "Fiber, total dietary", amount: 0.6, unit: "G" },
-];
-
-// 1. Suma de dos alimentos
-const totalComida = sumFoods([polloCalculado, arrozCalculado]);
-console.log("Total comida:", JSON.stringify(totalComida, null, 2));
-
-// 2. Caso vacío (debe regresar los 5 nutrientes en 0)
-const totalVacio = sumFoods([]);
-console.log("Lista vacía:", JSON.stringify(totalVacio, null, 2));
-
-// 3. Arreglo con un nutriente desconocido (debe ignorarlo sin tronar)
-const conExtra = sumFoods([
-    polloCalculado,
-    [{ name: "Sodium, Na", amount: 120, unit: "MG" }],
-]);
-console.log("Con nutriente extra:", JSON.stringify(conExtra, null, 2));
+for (const [index, messages] of casosDePrueba.entries()) {
+  console.log(`\n--- Caso ${index + 1} ---`);
+  console.log('Entrada:', messages.map((m) => `${m.role}: ${m.content}`).join(' | '));
+  try {
+    const resultado = await mealsParse(messages);
+    console.log('Salida:', JSON.stringify(resultado, null, 2));
+  } catch (error) {
+    console.error('Error:', error.message);
+  }
+}
