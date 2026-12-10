@@ -117,7 +117,7 @@ export async function mealsParse(message = []){
       nombre_ingles: item.nombre_ingles.trim().toLowerCase(),
       gramos: Number(item.gramos.toFixed(1)),
       gramos_estimados: Boolean(item.gramos_estimados),
-      estado: ['crudo', 'cocido', 'sin_especificar'].includes(item.estado)
+      estado: ['crudo', 'cocido', 'cocido'].includes(item.estado)
         ? item.estado
         : 'sin_especificar',
       se_cocina: Boolean(item.se_cocina),

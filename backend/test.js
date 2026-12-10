@@ -8,7 +8,7 @@
 
 // async function test() {
 //     try {
-//         const comida = await foodSearch('chicken breast cooked', 'Foundation', { pageSize: 5 });
+//         const comida = await foodSearch('rice', 'Foundation', { pageSize: 5 });
 //         console.log("Proteina: ", comida[2].fdcId);
 
 //         const food = await getFoodNutrition(comida[2].fdcId);
