@@ -14,6 +14,10 @@ const foodExtractionSchema = {
       items: {
         type: Type.OBJECT,
         properties: {
+          nombre_ingles: {
+            type: Type.STRING,
+            description: 'Un nombre corto del alimento en ingles útil para buscar en USDA',
+          },
           nombre: {
             type: Type.STRING,
             description: 'Nombre genérico del alimento en español (ej. huevo, avena en hojuelas, arroz).',
@@ -36,7 +40,7 @@ const foodExtractionSchema = {
             description: 'true si normalmente requiere cocción (huevo, arroz, avena, pollo, etc.).',
           },
         },
-        required: ['nombre', 'gramos', 'gramos_estimados', 'estado', 'se_cocina'],
+        required: ['nombre', 'nombre_ingles', 'gramos', 'gramos_estimados', 'estado', 'se_cocina'],
       },
     },
   },
@@ -110,6 +114,7 @@ export async function mealsParse(message = []){
     )
     .map((item) => ({
       nombre: item.nombre.trim().toLowerCase(),
+      nombre_ingles: item.nombre_ingles.trim().toLowerCase(),
       gramos: Number(item.gramos.toFixed(1)),
       gramos_estimados: Boolean(item.gramos_estimados),
       estado: ['crudo', 'cocido', 'sin_especificar'].includes(item.estado)
