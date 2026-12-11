@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { ArrowUp, Loader2 } from 'lucide-react';
+import { sendChatMessage } from './services/chatApi';
 import './App.css';
 
 export default function App() {
@@ -8,69 +9,75 @@ export default function App() {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const chatEndRef = useRef(null);
+  const abortControllerRef = useRef(null);
 
-  // Auto-scroll al final del chat cuando llega un mensaje nuevo
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  useEffect(() => {
+    return () => abortControllerRef.current?.abort();
+  }, []);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!input.trim() || isLoading) return;
+    const trimmed = input.trim();
+    if (!trimmed || isLoading) return;
 
-    const userMessage = { role: 'user', content: input };
+    const userMessage = {
+      id: crypto.randomUUID(),
+      role: 'user',
+      content: trimmed,
+    };
+    const assistantPlaceholderId = crypto.randomUUID();
     const updatedMessages = [...messages, userMessage];
 
-    setMessages(updatedMessages);
+    setMessages([
+      ...updatedMessages,
+      { id: assistantPlaceholderId, role: 'assistant', content: '' },
+    ]);
     setInput('');
     setIsLoading(true);
 
-    // Mensaje temporal de la IA para ir llenándolo con streaming
-    setMessages((prev) => [...prev, { role: 'assistant', content: '' }]);
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    // El backend solo toma en cuenta los últimos mensajes para el parser
+    const payloadMessages = updatedMessages.map(({ role, content }) => ({
+      role,
+      content,
+    }));
 
     try {
-      const response = await fetch(`/api/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true' },
-        body: JSON.stringify({ messages: updatedMessages }),
-      });
+      const assistantResponse = await sendChatMessage(
+        payloadMessages,
+        controller.signal
+      );
 
-      if (!response.ok) throw new Error('Error en el servidor');
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let assistantResponse = '';
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        const chunk = decoder.decode(value, { stream: true });
-        assistantResponse += chunk;
-
-        // Actualiza progresivamente el último mensaje (IA)
-        setMessages((prev) => {
-          const newMessages = [...prev];
-          newMessages[newMessages.length - 1] = {
-            role: 'assistant',
-            content: assistantResponse,
-          };
-          return newMessages;
-        });
-      }
+      setMessages((prev) =>
+        prev.map((msg) =>
+          msg.id === assistantPlaceholderId
+            ? { ...msg, content: assistantResponse }
+            : msg
+        )
+      );
     } catch (error) {
+      if (error.name === 'AbortError') return;
       console.error(error);
-      // Reemplaza la burbuja vacía en vez de dejarla y agregar una nueva
-      setMessages((prev) => {
-        const newMessages = [...prev];
-        newMessages[newMessages.length - 1] = {
-          role: 'assistant',
-          content: 'No pude conectar con el servidor. Intenta de nuevo.',
-        };
-        return newMessages;
-      });
+
+      setMessages((prev) =>
+        prev.map((msg) =>
+          msg.id === assistantPlaceholderId
+            ? {
+                ...msg,
+                content: 'No pude conectar con el servidor. Intenta de nuevo.',
+              }
+            : msg
+        )
+      );
     } finally {
       setIsLoading(false);
+      abortControllerRef.current = null;
     }
   };
 
@@ -84,8 +91,8 @@ export default function App() {
           </div>
         )}
 
-        {messages.map((msg, index) => (
-          <div key={index} className={`bubble-row ${msg.role}`}>
+        {messages.map((msg) => (
+          <div key={msg.id} className={`bubble-row ${msg.role}`}>
             <div className="bubble">
               {msg.content ? (
                 <ReactMarkdown>{msg.content}</ReactMarkdown>
@@ -117,7 +124,11 @@ export default function App() {
           className="send-button"
           aria-label="Enviar"
         >
-          {isLoading ? <Loader2 size={18} className="spin" /> : <ArrowUp size={18} />}
+          {isLoading ? (
+            <Loader2 size={18} className="spin" />
+          ) : (
+            <ArrowUp size={18} />
+          )}
         </button>
       </form>
     </div>

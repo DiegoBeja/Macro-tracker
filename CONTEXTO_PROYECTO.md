@@ -14,18 +14,18 @@ Este documento describe el estado real del proyecto observado en el código. Est
 - `2 huevos cocidos`
 - `1 taza de arroz cocido`
 
-El sistema combina dos usos de un modelo de lenguaje local mediante Ollama:
+El backend coordina dos fuentes externas:
 
-1. **Extracción estructurada:** identifica los alimentos, cantidades, estado y estimaciones de gramos.
-2. **Estimación nutricional:** intenta obtener los valores por 100 gramos de cada alimento.
+1. **Interpretación del mensaje:** una API de IA (Google Gemini) extrae los alimentos, sus cantidades, estado y estimaciones de gramos desde el contexto reciente del chat.
+2. **Información nutricional:** la API de USDA FoodData Central permite buscar cada alimento y obtener sus nutrientes.
 
-Después, el backend realiza los cálculos de manera programática y devuelve calorías, proteína, carbohidratos y grasa.
+El backend calcula programáticamente los nutrientes para la cantidad indicada y devuelve un desglose por alimento y los totales. La IA interpreta el lenguaje natural; los nutrientes se obtienen de USDA y los totales se calculan en JavaScript.
 
-El proyecto no usa una base de datos, no guarda un historial persistente y no tiene autenticación.
+El proyecto todavía no usa una base de datos ni guarda un historial persistente. El chat actual conserva su estado solo en el navegador mientras la página está abierta. A futuro se quiere añadir una pestaña para consultar todas las macros del día y guardar las comidas diarias; esa funcionalidad todavía no está implementada, pero debe tenerse en cuenta al diseñar el frontend y la futura persistencia. No hay autenticación.
 
 ## 2. Tecnologías reales usadas
 
-### Frontend
+### Frontend actual y siguiente etapa
 
 - **React 19.2.8:** construcción de la interfaz y estado de React.
 - **React DOM 19.2.8:** montaje de React en el navegador.
@@ -37,22 +37,29 @@ El proyecto no usa una base de datos, no guarda un historial persistente y no ti
 - **Oxlint 1.81.0:** linting.
 - **CSS estándar:** diseño adaptable, tema claro/oscuro y soporte para reducción de movimiento.
 
+El frontend que existe actualmente es una pantalla básica de chat. El trabajo siguiente será desarrollar la interfaz nueva; el historial y la vista de macros del día son una fase futura y no deben darse por implementados.
+
 ### Backend
 
 - **Node.js:** ejecución JavaScript del servidor.
 - **Express 5.2.1:** servidor HTTP y definición de endpoints.
 - **CORS 2.8.6:** permite solicitudes cross-origin.
-- **Ollama SDK 0.6.3:** comunicación con el servicio Ollama.
+- **dotenv 18.0.10:** carga variables de entorno desde `.env`.
+- **@google/genai 3.8.0:** cliente de la API de Google Gemini usado para interpretar mensajes.
 - **Módulos ES:** el backend usa `"type": "module"` y sintaxis `import/export`.
 - **Node.js 20:** versión base utilizada en los Dockerfiles.
 
 ### Inteligencia artificial
 
-- **Ollama:** servidor local que ejecuta modelos de lenguaje.
-- **gemma3:12b:** modelo predeterminado de Ollama.
-- **Structured output:** los prompts de extracción y estimación solicitan respuestas JSON ajustadas a schemas.
+- **Google Gemini API:** interpreta los mensajes recientes y devuelve alimentos estructurados mediante un schema JSON.
+- El modelo se configura con `GEMINI_PARSER_MODEL` y la credencial con `GEMINI_API_KEY`.
+- La IA no busca datos nutricionales, no genera conversación libre en el flujo actual y no calcula los macros finales.
 
-El modelo también se usa para conversación normal, pero no se usa para calcular los macros finales.
+### API de alimentos y nutrición
+
+- **USDA FoodData Central API:** busca alimentos y entrega la información nutricional asociada a cada resultado.
+- La credencial se configura con `USDA_API_KEY`.
+- El backend extrae energía, proteína, grasa, carbohidratos y fibra de la respuesta de USDA.
 
 ### Infraestructura
 
@@ -64,9 +71,9 @@ El modelo también se usa para conversación normal, pero no se usa para calcula
 
 ### Base de datos
 
-**No existe base de datos.**
+**No existe base de datos ni persistencia de comidas.**
 
-No hay MongoDB, PostgreSQL, SQLite, Prisma, Mongoose ni otro sistema de persistencia. La única caché implementada es `per100Cache`, un `Map` JavaScript almacenado en la memoria del proceso backend.
+No hay MongoDB, PostgreSQL, SQLite, Prisma, Mongoose ni otro sistema de persistencia. La única caché implementada es `nutritionCache`, un `Map` JavaScript almacenado en la memoria del proceso backend; no almacena comidas ni historial.
 
 ## 3. Estructura del repositorio
 
@@ -125,23 +132,15 @@ El árbol refleja los archivos y carpetas presentes en el repositorio. Se omiten
 
 ### Backend: `backend/index.js`
 
-Es el único archivo fuente del backend y contiene prácticamente toda la lógica.
+Punto de entrada de Express. Carga las variables de entorno, configura CORS y el middleware JSON, monta las rutas de chat y escucha en el puerto configurado.
 
 Responsabilidades:
 
 - Crear y configurar Express.
-- Leer variables de entorno.
-- Crear el cliente Ollama.
-- Registrar las rutas HTTP.
-- Extraer alimentos mediante IA.
-- Estimar composición nutricional.
-- Validar resultados.
-- Calcular totales.
-- Formatear respuestas.
-- Mantener una caché en memoria.
-- Manejar el streaming de texto.
+- Montar `backend/routes/chat.routes.js` bajo `/api`.
+- Iniciar el servidor HTTP.
 
-No existen controladores, servicios, rutas o modelos separados.
+La lógica del endpoint está en `backend/controllers/chat.controller.js`; la interpretación, búsqueda de alimentos, nutrición, cálculo y normalización están separados en servicios y utilidades.
 
 ### Backend: `backend/package.json`
 
@@ -151,7 +150,9 @@ Define:
 - El uso de módulos ES.
 - El punto de entrada `index.js`.
 - El script `npm start`.
-- Las dependencias reales de Express, CORS y Ollama.
+- Las dependencias de Express, CORS, dotenv y Google GenAI.
+
+Aunque `ollama` todavía aparece como dependencia declarada, el flujo actual no lo importa ni depende de un servidor Ollama.
 
 ### Backend: `backend/Dockerfile`
 
@@ -164,6 +165,8 @@ node index.js
 ```
 
 Expone el puerto `3000`.
+
+El Dockerfile ejecuta `COPY . .` y no existe `backend/.dockerignore`. Como `backend/.env` existe localmente, ese archivo puede copiarse dentro de la imagen si se construye así. Hay que excluirlo del contexto Docker y pasar las credenciales mediante variables o secrets; no basta con que `.env` esté ignorado por Git.
 
 ### Frontend: `frontend/src/main.jsx`
 
@@ -186,8 +189,8 @@ También contiene:
 
 - El envío del formulario.
 - La petición `POST /api/chat`.
-- La lectura de la respuesta HTTP por streaming.
-- La actualización progresiva de la respuesta del asistente.
+- La lectura del cuerpo HTTP mediante `ReadableStream`; el backend no envía fragmentos de tokens.
+- La actualización de la respuesta del asistente a medida que el lector recibe fragmentos HTTP; el backend no implementa streaming de tokens.
 - El manejo de errores.
 - El renderizado del chat.
 - El renderizado de Markdown.
@@ -275,7 +278,7 @@ Reenvía las peticiones al backend:
 http://app-backend:3000/api/
 ```
 
-Desactiva el buffering para permitir streaming.
+Desactiva el buffering para permitir streaming, aunque el endpoint actual responde el texto completo y no genera streaming de tokens.
 
 Configura un timeout de lectura de `3600` segundos.
 
@@ -298,8 +301,7 @@ Define tres servicios activos:
 - Usa el nombre de contenedor `ia-backend`.
 - Publica el puerto `3000`.
 - Configura `PORT=3000`.
-- Configura `OLLAMA_HOST=http://host.docker.internal:11434`.
-- Mapea `host.docker.internal` al host del sistema.
+- El Compose actual no inyecta `GEMINI_API_KEY`, `GEMINI_PARSER_MODEL` ni `USDA_API_KEY`; hay que configurar estas variables para que las integraciones externas funcionen en contenedor.
 - Reinicia automáticamente salvo parada explícita.
 
 #### `app-frontend`
@@ -317,9 +319,9 @@ Define tres servicios activos:
 - Publica el frontend mediante un dominio fijo.
 - Depende de `app-frontend`.
 
-**Problema real de seguridad:** el authtoken de ngrok está escrito directamente en `docker-compose.yml`. Debe retirarse del repositorio, rotarse y reemplazarse por una variable de entorno o Docker secret.
+**Problema real de seguridad:** el authtoken de ngrok está escrito directamente en `docker-compose.yml`. Debe retirarse del repositorio, rotarse y reemplazarse por una variable de entorno o Docker secret. No se debe copiar ni exponer el valor del token.
 
-Ollama no está declarado como servicio de Compose. Se espera que Ollama esté instalado y ejecutándose directamente en el host.
+El Compose todavía conserva configuración de Ollama heredada, pero el código actual no usa Ollama. La ejecución con Docker debe recibir las credenciales de Gemini y USDA de manera segura. Aunque el archivo local `.env` está ignorado por Git, la imagen puede copiarlo por el `COPY . .` del Dockerfile y la ausencia de `.dockerignore`; hay que excluirlo del contexto Docker.
 
 ## 5. Variables de entorno
 
@@ -331,26 +333,24 @@ Ollama no está declarado como servicio de Compose. Se espera que Ollama esté i
 - Predeterminado: `3000`.
 - Configurado por Compose como `3000`.
 
-#### `OLLAMA_HOST`
+#### `GEMINI_API_KEY`
 
-- Dirección del servicio Ollama.
-- Predeterminado: `http://127.0.0.1:11434`.
-- Dentro de Docker Compose: `http://host.docker.internal:11434`.
+- Clave necesaria para autenticar las peticiones del parser a Google Gemini.
 
-#### `MODEL_NAME`
+#### `GEMINI_PARSER_MODEL`
 
-- Modelo usado por todas las llamadas a Ollama.
-- Predeterminado: `gemma3:12b`.
-- No está definido actualmente en `docker-compose.yml`.
+- Identificador del modelo Gemini usado para extraer alimentos.
+- No hay un modelo predeterminado en el código; debe configurarse explícitamente.
 
-### Compose
+#### `USDA_API_KEY`
 
-#### `NGROK_AUTHTOKEN`
+- Clave necesaria para las peticiones a USDA FoodData Central.
 
-- Autentica el túnel ngrok.
-- Actualmente está comprometido como texto dentro del YAML.
+#### Compose y ngrok
 
-No se encontró un archivo `.env` ni una configuración centralizada de variables.
+- Compose declara `PORT=3000`.
+- El token de ngrok está actualmente escrito directamente en el YAML; debe trasladarse a una variable de entorno/secret y rotarse.
+- Compose todavía declara `OLLAMA_HOST`, que ya no es utilizado por el código.
 
 ## 6. Inicialización
 
@@ -365,7 +365,7 @@ npm run dev
 
 Vite inicia el servidor de desarrollo y expone la aplicación local.
 
-No hay una configuración Vite de proxy definida en `vite.config.js`. En Docker, el proxy lo proporciona Nginx.
+No hay una configuración Vite de proxy definida en `vite.config.js`. En Docker, el proxy lo proporciona Nginx. Para el desarrollo local, el backend y frontend deben configurarse de forma compatible para que las peticiones `/api` lleguen al backend.
 
 ### Desarrollo backend
 
@@ -378,7 +378,7 @@ npm start
 
 El script `start` ejecuta `node index.js`.
 
-Ollama debe estar disponible en el host.
+Hay que definir `GEMINI_API_KEY`, `GEMINI_PARSER_MODEL` y `USDA_API_KEY` en el entorno del proceso o en un archivo `.env` local ignorado por Git.
 
 ### Ejecución con Docker
 
@@ -394,19 +394,17 @@ Esto construye y ejecuta:
 - Backend en el puerto `3000`.
 - ngrok como túnel público.
 
-El frontend puede solicitar `/api/chat` sin especificar el backend explícitamente.
+El frontend puede solicitar `/api/chat` sin especificar el backend explícitamente. Para que el pipeline funcione, deben inyectarse las credenciales de Gemini y USDA al contenedor backend; el Compose actual todavía no lo hace.
 
 ### Ejecución manual completa
 
 De forma manual sería necesario:
 
-1. Instalar Ollama.
-2. Descargar o disponer del modelo `gemma3:12b`.
-3. Iniciar Ollama.
-4. Iniciar el backend.
-5. Iniciar el frontend.
+1. Configurar `GEMINI_API_KEY`, `GEMINI_PARSER_MODEL` y `USDA_API_KEY`.
+2. Iniciar el backend.
+3. Iniciar el frontend.
 
-El backend intenta comunicarse con Ollama en `127.0.0.1:11434` por defecto.
+No es necesario instalar ni ejecutar Ollama para el flujo actual.
 
 ## 7. Flujo del frontend
 
@@ -509,7 +507,7 @@ Solo se valida:
 - Que no exista otra petición en curso.
 - Que el botón no se active si está vacío o cargando.
 
-El backend valida solamente que `messages` exista y sea un array.
+El backend valida que `messages` sea un array no vacío.
 
 No valida individualmente el tipo de cada mensaje ni limita su cantidad o tamaño.
 
@@ -517,20 +515,16 @@ No valida individualmente el tipo de cada mensaje ni limita su cantidad o tamañ
 
 ### Punto de entrada
 
-[backend/index.js](C:/Users/bombo/OneDrive/Documentos/Macro-tracker/backend/index.js) es el punto de entrada completo.
+[backend/index.js](C:/Users/bombo/OneDrive/Documentos/Macro-tracker/backend/index.js) configura Express y monta el router de chat.
 
 La aplicación:
 
 1. Crea `app`.
 2. Define `PORT`.
-3. Define `OLLAMA_HOST`.
-4. Define `model_name`.
-5. Define `SAMPLES = 3`.
-6. Define `KEEP_ALIVE = '30m'`.
-7. Habilita CORS.
-8. Habilita lectura de JSON.
-9. Define rutas.
-10. Ejecuta `app.listen`.
+3. Habilita CORS.
+4. Habilita lectura de JSON.
+5. Monta las rutas de chat bajo `/api`.
+6. Ejecuta `app.listen`.
 
 ### Middleware
 
@@ -543,20 +537,7 @@ app.use(express.json());
 
 `express.json()` convierte el cuerpo JSON en `req.body`.
 
-### Endpoint de salud
-
-`GET /health`
-
-Devuelve:
-
-```json
-{
-  "status": "ok",
-  "message": "server running"
-}
-```
-
-Sirve como comprobación de que Express está ejecutándose, pero no verifica si Ollama está disponible.
+No hay un endpoint `GET /health` implementado actualmente.
 
 ### Endpoint principal
 
@@ -578,37 +559,38 @@ Entrada esperada:
 Validación:
 
 ```js
-if (!messages || !Array.isArray(messages)) {
+if (!Array.isArray(req.body.messages) || req.body.messages.length === 0) {
   return res.status(400).json({
-    error: 'it needs to be an array of message'
+    error: 'wrong request'
   });
 }
 ```
 
-No valida si el elemento es objeto, si tiene `role`, si tiene `content` o si contiene inyección de prompt.
+No valida estrictamente el esquema, rol, longitud o contenido de cada mensaje.
 
 ## 9. Extracción de alimentos
 
-La función `extractFoods(messages)` hace una llamada a Ollama.
+La función `mealsParse(messages)` en `backend/services/foodParser.service.js` hace una llamada a Google Gemini mediante `@google/genai`.
 
 ### Contexto enviado
 
 Se envían:
 
-- Un prompt de sistema.
-- Los últimos cuatro mensajes.
+- Un prompt de sistema especializado en extracción de alimentos.
+- Hasta los últimos dos mensajes válidos, con contenido limitado a 400 caracteres por mensaje.
 
 ```js
-messages: [extractionPrompt, ...messages.slice(-4)]
+contents: recentMessage
 ```
 
-Por tanto, el modelo recibe como máximo los últimos cuatro mensajes anteriores además del prompt de extracción.
+Los mensajes se envían como texto con el rol añadido (`user:` o `assistant:`). No se envía el historial completo.
 
 ### Schema solicitado
 
 Cada alimento debe contener:
 
 - `nombre`: nombre genérico del alimento en español.
+- `nombre_ingles`: nombre corto en inglés para buscarlo en USDA.
 - `gramos`: cantidad en gramos.
 - `gramos_estimados`: indica si los gramos fueron inferidos.
 - `estado`: `crudo`, `cocido` o `sin_especificar`.
@@ -621,6 +603,7 @@ Ejemplo conceptual:
   "alimentos": [
     {
       "nombre": "avena en hojuelas",
+      "nombre_ingles": "rolled oats",
       "gramos": 150,
       "gramos_estimados": false,
       "estado": "crudo",
@@ -630,7 +613,7 @@ Ejemplo conceptual:
 }
 ```
 
-El JSON recibido se analiza manualmente. Si no puede convertirse o no contiene datos válidos, devuelve un array vacío.
+La respuesta se solicita como JSON con un schema. Si no puede analizarse o no contiene datos válidos, devuelve un array vacío. Cuando no se detectan alimentos, el controlador responde con una indicación para que el usuario escriba alimento y cantidad; no genera una respuesta conversacional mediante IA.
 
 También filtra alimentos que:
 
@@ -650,158 +633,31 @@ El prompt incluye reglas aproximadas:
 - 1 taza de leche: 245 g.
 - 1 cucharada de aceite: 14 g.
 
-Estas estimaciones dependen del modelo, por lo que pueden variar.
+Estas conversiones aproximadas dependen de la interpretación del modelo y pueden variar. El backend marca cuándo los gramos fueron estimados.
 
-## 10. Estimación nutricional por 100 g
+El prompt indica que, si el usuario no especifica el estado del alimento, Gemini lo considere cocido. El schema también permite `sin_especificar`; el controlador solo marca el estado como asumido cuando recibe ese valor.
 
-La función `estimateOnce(nombre, estado)` pide al modelo un objeto con:
+## 10. Búsqueda y lectura nutricional de USDA
 
-- `referencia`.
-- `kcal_100g`.
-- `proteina_100g`.
-- `carbohidratos_100g`.
-- `grasa_100g`.
+La información nutricional no la genera la IA. Para cada alimento, el controlador normaliza el nombre en inglés y llama a `foodSearch()` de `backend/services/foodSearch.service.js`, que usa el endpoint de búsqueda de USDA FoodData Central (`/foods/search`). Se toma el primer resultado y se usa su `fdcId` para obtener el detalle desde `/food/{fdcId}` mediante `getFoodNutrition()` de `backend/services/nutrition.service.js`.
 
-El prompt indica que los valores deben:
+El servicio extrae estos nutrientes de la respuesta de USDA:
 
-- Referirse a 100 g del alimento en el estado indicado.
-- Ser consistentes con tablas tipo USDA.
-- Ignorar grasa o sal añadida.
-- Mantener crudo y cocido como entradas diferentes.
-- Respetar la regla aproximada de Atwater: `4×P + 4×C + 9×G`.
+- Energía (kcal).
+- Proteína (g).
+- Grasa total (g).
+- Carbohidratos (g).
+- Fibra dietética (g).
 
-### Tres muestras
+Si USDA no devuelve un resultado con `fdcId`, ese alimento queda marcado como no encontrado. El estado crudo/cocido se añade como pista a la búsqueda cuando corresponde; la selección final depende del resultado que devuelva la API.
 
-`SAMPLES = 3`.
+### Caché en memoria
 
-`getPer100g()` ejecuta tres estimaciones en paralelo:
+El controlador mantiene un `Map` llamado `nutritionCache`, cuya clave combina el nombre normalizado y el estado. Evita repetir búsquedas para la misma combinación dentro del proceso actual. La caché se pierde al reiniciar el backend y no tiene TTL ni límite de tamaño.
 
-```js
-Promise.all(
-  Array.from({ length: SAMPLES }, () =>
-    estimateOnce(nombre, estado)
-  )
-)
-```
+## 11. Cálculo de cantidades
 
-Esto reduce parte de la variabilidad pero no garantiza exactitud.
-
-Solo se aceptan muestras cuyo JSON puede procesarse y cuyos números sean válidos.
-
-### Validaciones físicas básicas
-
-Cada muestra se rechaza si:
-
-- Algún número no es finito.
-- Algún valor es negativo.
-- La suma de proteína, carbohidratos y grasa supera 101 g por 100 g.
-- Las calorías superan 910 kcal por 100 g.
-
-No constituye una validación nutricional completa, pero filtra valores físicamente poco plausibles.
-
-### Mediana
-
-Los valores válidos se ordenan y se obtiene la mediana.
-
-Si hay tres resultados válidos, se selecciona el valor central.
-
-Si existen dos resultados válidos, se usa el promedio de los dos centrales.
-
-Esto hace que un resultado extremo tenga menos impacto que el promedio simple.
-
-### Incertidumbre
-
-Se compara el máximo y el mínimo de las calorías:
-
-```js
-spread = (máximo - mínimo) / kcalPromedio
-```
-
-Si supera `15%`, se marca `variable: true`.
-
-El usuario recibe una nota de que los estimados varían.
-
-### Corrección de calorías
-
-Se calcula el valor teórico de Atwater:
-
-```js
-atwater =
-  proteína * 4 +
-  carbohidratos * 4 +
-  grasa * 9
-```
-
-Si las calorías difieren demasiado:
-
-- Por más de `15`.
-- O por más del `20%` del valor de Atwater.
-
-Entonces se reemplazan las calorías por `atwater`.
-
-También se activa:
-
-```js
-kcalCorregida: true
-```
-
-Esto no se muestra directamente en la interfaz, pero sí puede aparecer en los logs.
-
-### Caché
-
-La clave utilizada es:
-
-```text
-nombre_normalizado|minúscula estado
-```
-
-Ejemplo:
-
-```text
-avena en hojuelas|crudo
-```
-
-La caché vive dentro del proceso backend y nunca usa almacenamiento externo.
-
-Se reinicia al reiniciar el servidor.
-
-No tiene TTL, límite de tamaño ni limpieza automática.
-
-## 11. Conversión a valores reales
-
-La función `lookupFood(item)` decide el estado.
-
-### Estado proporcionado
-
-Si el usuario especificó:
-
-- `crudo`
-- `cocido`
-
-Se respeta ese estado.
-
-### Estado no especificado
-
-Si el alimento normalmente se cocina y no se indicó estado:
-
-- Se usa `crudo`.
-- Se activa `asumido: true`.
-
-Si el alimento no necesita cocción:
-
-- Se usa `tal cual`.
-- No se marca como asumido.
-
-Ejemplos:
-
-- Avena sin estado: cruda, asumido.
-- Arroz sin estado: crudo, asumido.
-- Aguacate sin estado: tal cual.
-- Leche sin estado: tal cual.
-
-### Cálculo
-
-Una vez obtenidos los valores por 100 g:
+`foodCalculation()` en `backend/services/calculation.service.js` escala los valores nutricionales devueltos por USDA, expresados por 100 g, según los gramos que Gemini extrajo del mensaje:
 
 ```js
 factor = gramos / 100;
@@ -816,28 +672,20 @@ carbohidratos = carbohidratosPor100g * factor
 grasa       = grasaPor100g      * factor
 ```
 
-Si Ollama no pudo producir una estimación válida, devuelve:
-
-```js
-{
-  item,
-  noEncontrado: true
-}
-```
-
 ## 12. Formateo de la respuesta
 
-`formatResponse(results)` construye texto en español.
+`formatNutritionMarkdown(processedFoods, totalMacros)` construye una respuesta Markdown en español a partir de los nutrientes de USDA. Presenta cada alimento encontrado, el estado y la cantidad en gramos, además de los totales.
 
 Para cada alimento válido devuelve:
 
 ```text
 **150 g · Avena en hojuelas** (crudo)
 
-- Calorías: 555 kcal
-- Proteína: 18 g
-- Carbohidratos: 96 g
-- Grasa: 9 g
+- Energy: valor en kcal
+- Protein: valor en g
+- Total lipid (fat): valor en g
+- Carbohydrate, by difference: valor en g
+- Fiber, total dietary: valor en g
 ```
 
 Usa Markdown simple:
@@ -852,58 +700,24 @@ No usa tablas HTML o GFM.
 Si hay varios alimentos encontrados:
 
 ```text
-**Total**
+### Total
 
-- Calorías: ...
-- Proteína: ...
-- Carbohidratos: ...
-- Grasa: ...
+- Energy: ...
+- Protein: ...
+- Total lipid (fat): ...
+- Carbohydrate, by difference: ...
+- Fiber, total dietary: ...
 ```
 
-También agrega notas cuando:
+Los nombres de nutrientes se muestran como los entrega el servicio de USDA (actualmente en inglés). También agrega notas cuando los gramos fueron estimados o el estado no se especificó. Un alimento no encontrado se muestra como tal y se excluye de los totales.
 
-- El usuario no especificó crudo/cocido.
-- Los gramos fueron estimados.
-- Las estimaciones por 100 g fueron variables.
+`sumFoods()` acumula los nutrientes y redondea los totales a dos decimales; el formateador los presenta como enteros o con una décima.
 
-Ejemplos:
+Los valores se presentan redondeados a enteros o a una décima, según corresponda.
 
-- `No indicaste si "avena" es crudo o cocido; calculé como crudo.`
-- `Los gramos de "huevo" son una estimación; pésalo para mayor precisión.`
-- `Las estimaciones de "aguacate" variaron entre sí; tómalo como aproximado.`
+## 13. Mensajes que no contienen alimentos
 
-Los totales suman los valores originales antes de redondeo.
-
-La presentación final redondea a una décima.
-
-## 13. Conversación normal
-
-Si no se detectan alimentos válidos, el backend usa `chat_system_prompt`.
-
-Ese prompt le pide al modelo:
-
-- Responder en español.
-- Ser breve y directo.
-- No calcular ni recordar nutrientes.
-- Pedir alimento y cantidad si el usuario quiere macros.
-
-La llamada usa `stream: true`.
-
-El backend escribe cada fragmento recibido:
-
-```js
-for await (const chunk of response) {
-  res.write(chunk.message.content);
-}
-```
-
-Después termina con:
-
-```js
-res.end();
-```
-
-Los cálculos nutricionales nunca salen de esta conversación normal. Cuando hay alimentos válidos se utiliza el pipeline anterior.
+Si Gemini devuelve `alimentos: []` o no hay alimentos válidos, el backend no mantiene una conversación general ni solicita otra respuesta a la IA. Devuelve texto plano indicando que se escriba el alimento y una cantidad aproximada, con un ejemplo.
 
 ## 14. Flujo completo de una petición
 
@@ -915,33 +729,35 @@ sequenceDiagram
     participant R as React
     participant N as Nginx
     participant E as Express
-    participant O as Ollama
+    participant G as Gemini API
+    participant F as USDA FoodData Central
 
     U->>R: Escribe 150g de avena cruda
     R->>R: Agrega mensaje de usuario
     R->>R: Agrega burbuja temporal vacía
     R->>N: POST /api/chat con JSON
     N->>E: Reenvía petición
-    E->>E: Valida que messages sea array
-    E->>O: extractFoods
-    O-->>E: JSON con alimentos
+    E->>E: Valida que messages sea un array no vacío
+    E->>G: mealsParse (últimos dos mensajes)
+    G-->>E: JSON con alimentos
     E->>E: Filtra alimentos inválidos
 
     loop Por cada alimento
-        E->>E: Busca en per100Cache
+        E->>E: Busca en nutritionCache
         alt Valor no almacenado
-            E->>O: Solicita 3 estimaciones en paralelo
-            O-->>E: Tres JSON posibles
-            E->>E: Valida, obtiene mediana y corrige calorías
-            E->>E: Guarda el resultado en caché
+            E->>F: Busca alimento por nombre
+            F-->>E: Resultados de búsqueda con fdcId
+            E->>F: Solicita detalle nutricional
+            F-->>E: Nutrientes del alimento
+            E->>E: Guarda nutrientes en caché
         end
         E->>E: Convierte por 100 g a gramos reales
     end
 
     E->>E: Suma totales y genera Markdown
-    E-->>N: Texto HTTP fragmentado
-    N-->>R: Stream de texto
-    R->>R: Actualiza burbuja progresivamente
+    E-->>N: Respuesta text/plain
+    N-->>R: Texto de respuesta
+    R->>R: Actualiza la burbuja de respuesta
     R-->>U: Muestra resultado
 ```
 
@@ -953,20 +769,16 @@ sequenceDiagram
     participant R as React
     participant N as Nginx
     participant E as Express
-    participant O as Ollama
+    participant G as Gemini API
 
     U->>R: Escribe un saludo o pregunta
     R->>N: POST /api/chat
     N->>E: Reenvía petición
-    E->>O: extractFoods
-    O-->>E: {"alimentos":[]}
-    E->>O: chat normal con streaming
-    loop Por cada fragmento
-        O-->>E: Fragmento de texto
-        E-->>N: res.write
-        N-->>R: Fragmento HTTP
-        R-->>U: Actualiza respuesta
-    end
+    E->>G: mealsParse
+    G-->>E: {"alimentos":[]}
+    E-->>N: Indicación para escribir alimento y cantidad
+    N-->>R: Texto de respuesta
+    R-->>U: Muestra indicación
 ```
 
 ## 15. Arquitectura de comunicación
@@ -977,18 +789,18 @@ flowchart LR
     R[React en navegador]
     N[Nginx]
     E[Express]
-    O[Ollama en host]
-    G[gemma3:12b]
+    G[Google Gemini API]
+    D[USDA FoodData Central API]
 
     U -->|Escribe| R
     R -->|JSON POST| N
     N -->|Proxy| E
-    E -->|SDK Ollama| O
-    O --> G
-    G -->|JSON o texto| O
-    O -->|Respuesta| E
-    E -->|Text/streaming| N
-    N -->|Text/streaming| R
+    E -->|@google/genai: extracción JSON| G
+    G -->|Alimentos y cantidades| E
+    E -->|Búsqueda y detalle nutricional| D
+    D -->|Nutrientes| E
+    E -->|text/plain| N
+    N -->|Respuesta| R
     R -->|Actualiza estado| U
 ```
 
@@ -1012,7 +824,7 @@ Frontend → backend:
 Backend → frontend:
 
 - `text/plain; charset=utf-8`
-- Respuesta fragmentada.
+- Una respuesta de texto completa; el backend no implementa streaming.
 - Contenido Markdown.
 
 No se usa un DTO tipado ni JSON final para el resultado visible.
@@ -1023,9 +835,8 @@ El proyecto utiliza:
 
 - Promesas de JavaScript.
 - `async/await`.
-- `Promise.all` para estimaciones simultáneas.
-- Lectura streaming de Ollama.
-- Lectura streaming desde el navegador.
+- Llamadas asíncronas a Gemini y USDA.
+- El frontend lee el cuerpo HTTP con `ReadableStream`, pero el backend responde el texto generado al terminar el procesamiento, no mediante streaming de tokens.
 
 No existen:
 
@@ -1035,16 +846,16 @@ No existen:
 - Server-Sent Events.
 - Cronjobs.
 - Eventos externos.
-- Procesos persistentes aparte de Ollama y los contenedores.
+- Procesos persistentes aparte de los contenedores y servicios externos de Google/USDA.
 
 ## 16. Seguridad actual
 
 ### Lo que sí existe
 
 - Validación mínima de `messages`.
-- Validación física básica de números nutricionales.
+- Filtrado básico de los datos estructurados devueltos por Gemini.
 - Separación HTTP frontend/backend.
-- Ejecución local de Ollama.
+- Uso de claves de API en el backend, no en el navegador.
 - CORS habilitado, pero sin reglas específicas.
 - Docker para aislar procesos.
 
@@ -1080,7 +891,7 @@ No existen:
 
 3. **Sin límite de uso**
 
-   Un usuario puede lanzar muchas consultas simultáneas o costosas a Ollama.
+   Un usuario puede lanzar muchas consultas simultáneas o costosas a Gemini y USDA.
 
 4. **Sin límites de entrada**
 
@@ -1096,19 +907,19 @@ No existen:
 
 7. **Caché sin límite**
 
-   Puede crecer indefinidamente si cambian muchas claves.
+   La caché nutricional en memoria puede crecer indefinidamente si cambian muchas claves.
 
 8. **Sin manejo profesional de errores**
 
    Hay `try/catch`, pero no hay middleware centralizado ni respuestas estandarizadas.
 
-9. **La información nutricional no es verificada**
+9. **La información nutricional depende del resultado de búsqueda**
 
-   El modelo puede alucinar o presentar valores incorrectos.
+   Se utiliza el primer resultado devuelto por USDA; no hay una confirmación interactiva para que el usuario elija entre coincidencias.
 
-10. **No hay tests**
+10. **No hay suite automatizada**
 
-    No se encontraron archivos de test ni scripts de testing.
+    Existe `backend/test.js` como script manual para probar el parser, pero no hay un runner ni una suite automatizada configurada.
 
 ## 17. Puntos de mejora recomendados
 
@@ -1116,12 +927,7 @@ Estas son recomendaciones, no funcionalidades existentes.
 
 ### Backend
 
-- Dividir `index.js` en:
-  - `routes/chat.routes.js`
-  - `controllers/chat.controller.js`
-  - `services/foodExtraction.service.js`
-  - `services/nutrition.service.js`
-  - `services/ollama.service.js`
+- Mantener la separación actual entre router, controlador, servicios y utilidades.
 - Añadir esquema de validación con Zod o otra librería.
 - Configurar CORS con una lista de orígenes permitidos.
 - Añadir rate limiting.
@@ -1129,9 +935,9 @@ Estas son recomendaciones, no funcionalidades existentes.
 - Añadir middleware global de errores.
 - Estandarizar respuestas JSON.
 - Implementar caché con límite y TTL.
-- Añadir timeout y manejo de reintentos para Ollama.
+- Añadir timeout y manejo de reintentos para las APIs externas de Gemini y USDA.
 - Separar prompts en archivos o configuraciones.
-- Evitar calcular respuestas nutricionales únicamente con memoria generativa.
+- Manejar de forma explícita los errores y límites de cuota de las APIs externas.
 
 ### Frontend
 
@@ -1141,61 +947,53 @@ Estas son recomendaciones, no funcionalidades existentes.
 - Permitir reintento manual.
 - Cancelar o abortar peticiones con `AbortController`.
 - Añadir tests de componentes.
-- Cerrar de manera consistente los streams.
+- Alinear el estado de carga de la interfaz con la respuesta no transmitida en streaming por el backend.
 - Revisar los estilos redundantes en `index.css`.
 - Cambiar el título HTML.
 - Completar los iconos PWA.
 
 ### Infraestructura
 
-- Declarar Ollama dentro de Compose o proporcionar un perfil Docker completo.
 - Eliminar el token ngrok del repositorio.
 - Usar `.env.example`.
+- Añadir `backend/.dockerignore` para excluir `.env` y `node_modules` del contexto de construcción.
 - Definir `NGROK_AUTHTOKEN` fuera del YAML.
-- Definir `MODEL_NAME`.
+- Pasar las variables `GEMINI_API_KEY`, `GEMINI_PARSER_MODEL` y `USDA_API_KEY` al backend en Docker de forma segura.
 - Añadir healthchecks.
 - Añadir un proxy alternativo sin depender de ngrok en producción.
 - Añadir HTTPS propio.
 
 ### Datos y nutrición
 
-- Incorporar una base nutricional verificable.
-- Conservar los datos como fallback cuando Ollama falla.
+- Conservar la procedencia de la información nutricional de USDA y manejar resultados no encontrados.
 - Añadir fuente y fecha de cada dato nutricional.
 - Mostrar claramente que los resultados son estimaciones.
 - Permitir corrección manual por parte del usuario.
-- Añadir persistencia opcional de perfiles e historial.
+- Diseñar persistencia para comidas y totales diarios cuando se implemente el historial.
 
 ### Testing
 
-No existe una configuración actual de testing. Una estrategia recomendable sería:
+No existe una suite automatizada configurada; `backend/test.js` es una prueba manual del parser. Una estrategia recomendable sería:
 
-- Unit tests para extracción de macros.
-- Unit tests para medianas.
-- Unit tests para corrección Atwater.
+- Unit tests para normalización y extracción de nutrientes.
+- Unit tests para cálculo por gramos y suma de alimentos.
 - Unit tests para la caché.
-- Tests del endpoint `/health`.
-- Tests de `/api/chat` con Ollama simulada.
-- Tests de streaming.
+- Tests de `/api/chat` con Gemini y USDA simulados.
 - Tests frontend de envío y errores.
 
 ## 18. Decisiones de arquitectura visibles
 
-### Monolito backend
+### Backend organizado en capas
 
-Todos los controladores y servicios están en un único archivo.
+El backend separa rutas, controlador, servicios y utilidades. El controlador coordina el parser de Gemini, la búsqueda nutricional en USDA y los cálculos.
 
 Ventajas:
 
-- Fácil de entender al inicio.
-- Poco despliegue.
-- Menos archivos.
+- Cada servicio tiene responsabilidades más acotadas.
 
 Desventajas:
 
-- Difícil de testear por partes.
-- Difícil de mantener a medida que crece.
-- Acopla extracción, nutrición y HTTP.
+- La coordinación del flujo sigue concentrada en el controlador de chat.
 
 ### Monocomponente frontend
 
@@ -1211,35 +1009,27 @@ Desventajas:
 - Difícil separar responsabilidades.
 - Difícil reutilizar componentes.
 
-### IA local
+### IA externa para interpretar
 
-Ollama permite ejecutar el modelo sin enviar datos a una API externa.
+Gemini interpreta el mensaje mediante una API externa y devuelve una estructura JSON de alimentos y cantidades.
 
 Ventajas:
 
-- Privacidad más alta.
-- Sin cargo por token externo.
-- Modelo controlado localmente.
+- Evita administrar un modelo local y sus requisitos de hardware.
+- Devuelve una extracción estructurada que el backend puede procesar.
 
 Desventajas:
 
-- Requiere hardware suficiente.
-- Depende de Ollama.
-- El modelo puede tardar varias llamadas.
+- Requiere conexión, una clave y disponibilidad/cuota de Gemini.
+- El mensaje relevante se envía al proveedor externo; no debe asumirse procesamiento local.
 
-### Modelo para extracción y estimación
+### Gemini para extracción y USDA para nutrientes
 
-El proyecto evita confiar completamente en una respuesta de texto libre.
+El sistema separa la interpretación del lenguaje natural de la fuente nutricional:
 
-Usa:
-
-- JSON estructurado.
-- Schemas.
-- Validaciones físicas.
-- Mediana.
-- Corrección de calorías.
-
-La IA interpreta el lenguaje natural, pero el cálculo final se realiza en JavaScript.
+- Gemini devuelve alimentos estructurados con nombres y gramos.
+- USDA aporta los nutrientes asociados al alimento encontrado.
+- JavaScript escala los valores por cantidad y suma los totales.
 
 ### Caché local
 
@@ -1251,22 +1041,25 @@ Pero su contenido no se comparte entre:
 - Reinicios.
 - Contenedores distintos.
 
+### Frontend futuro e historial diario (planificado, no implementado)
+
+El frontend que se construya debe contemplar una pestaña o vista separada para consultar todas las comidas registradas en el día y sus macros acumuladas. Todavía no hay decisiones cerradas sobre base de datos, autenticación ni esquema de persistencia, y esta funcionalidad queda fuera de la implementación actual.
+
+Al diseñar esa arquitectura, conviene preservar cada comida como un registro individual con su fecha y los nutrientes calculados, y obtener los totales diarios a partir de esos registros. El contrato backend actual devuelve Markdown como texto; una futura persistencia e interfaz de historial probablemente requerirá una respuesta estructurada que no dependa de analizar ese texto.
+
 ## 19. Posibles preguntas técnicas y respuestas basadas en el código
 
 ### ¿Qué hace el proyecto?
 
 Permite escribir alimentos y cantidades en lenguaje natural y devuelve una estimación de calorías y macronutrientes.
 
-### ¿Qué papel cumple Ollama?
+### ¿Qué papel cumple Gemini?
 
-Ollama ejecuta localmente el modelo que:
+Gemini interpreta los mensajes recientes y devuelve alimentos, nombres de búsqueda, cantidades en gramos, estado y si la cantidad fue estimada. No suministra los datos nutricionales ni calcula el total final.
 
-- Extrae alimentos del mensaje.
-- Convierte cantidades aproximadas.
-- Estima valores nutricionales por 100 g.
-- Produce conversación normal.
+### ¿Qué papel cumple USDA FoodData Central?
 
-No realiza los cálculos totales.
+USDA se consulta para buscar cada alimento y obtener los nutrientes del resultado. El backend usa esos valores para calcular la cantidad real.
 
 ### ¿Cómo se hace el cálculo final?
 
@@ -1278,21 +1071,13 @@ gramos / 100
 
 Después se suman los resultados de todos los alimentos.
 
-### ¿Por qué se usan tres estimaciones?
-
-En `SAMPLES = 3`, el sistema solicita tres resultados independientes para reducir la variabilidad y obtener una mediana.
-
 ### ¿Es una base de datos nutricional?
 
-No.
-
-Los valores se generan por el modelo y se almacenan temporalmente en una caché en memoria.
+No es una base de datos propia. El backend consulta USDA FoodData Central y conserva temporalmente en memoria los nutrientes consultados durante la vida del proceso.
 
 ### ¿Guarda el historial?
 
-No.
-
-El frontend conserva los mensajes mientras la página está abierta. El backend recibe el arreglo completo y no lo guarda.
+Todavía no hay historial persistente. El frontend conserva el chat actual solo mientras la página está abierta y el backend no guarda mensajes ni comidas. A futuro se planea una pestaña para ver las macros de todas las comidas del día, con persistencia; todavía no está implementada.
 
 ### ¿Tiene autenticación?
 
@@ -1304,7 +1089,7 @@ No.
 
 ### ¿Tiene tests?
 
-No se observan tests automatizados ni scripts de test.
+Existe `backend/test.js`, un script de pruebas manuales para el parser; no hay suite automatizada ni script de test en `package.json`.
 
 ### ¿Cómo se despliega?
 
@@ -1317,18 +1102,15 @@ Actualmente no está preparado para escalado horizontal.
 Los problemas principales son:
 
 - Caché local por proceso.
-- Backend monolítico.
-- Sin persistencia.
+- Sin persistencia de comidas.
 - Sin cola.
 - Sin balanceo.
 - Sin límites de carga.
 
 ### ¿Qué retos podrían aparecer al modificarlo?
 
-- Separar lógica acoplada en `index.js`.
 - Añadir persistencia sin romper el API.
-- Controlar la variabilidad del modelo.
-- Evitar bloquear el servidor con múltiples solicitudes a Ollama.
+- Manejar errores, latencia y cuotas de Gemini/USDA.
 - Definir límites de usuarios y costes.
 - Completar PWA e iconos.
 - Rotar el token ngrok.
@@ -1337,33 +1119,33 @@ Los problemas principales son:
 
 ### Versión de 1 minuto
 
-> Macro-tracker es una aplicación web de chat que permite estimar macros con lenguaje natural. El frontend está desarrollado con React y Vite. El usuario escribe alimentos y cantidades, y el frontend envía el historial al backend mediante `POST /api/chat`. El backend, hecho en Node.js y Express, usa Ollama con el modelo Gemma 3 12B para extraer los alimentos y estimar su composición por 100 gramos. Como el modelo puede variar, el sistema solicita tres estimaciones y toma la mediana. Finalmente, JavaScript multiplica los valores por los gramos y calcula los totales. Nginx sirve el frontend y actúa como proxy hacia el backend, mientras Docker Compose coordina los contenedores y ngrok expone la aplicación.
+> Macro-tracker es una aplicación web de chat para analizar alimentos y consultar sus macros. El frontend usa React y Vite, y envía los mensajes a `POST /api/chat`. El backend está desarrollado con Node.js y Express. Gemini interpreta los mensajes recientes y devuelve alimentos y cantidades estructurados; después, el backend busca cada alimento en USDA FoodData Central, escala los nutrientes según los gramos y suma los totales con JavaScript. Nginx sirve el frontend y actúa como proxy hacia el backend. Docker Compose coordina los contenedores y ngrok expone la aplicación.
 
 ### Versión técnica de 3 a 5 minutos
 
 > El sistema tiene un frontend React de una sola pantalla donde los mensajes están almacenados en estado local. Cuando el usuario envía un mensaje, React lo agrega al arreglo de conversación y realiza una solicitud HTTP POST a `/api/chat`. Nginx reenvía esa ruta al backend Express.
 
-> El backend utiliza Ollama mediante su SDK. Primero ejecuta una llamada de extracción estructurada que devuelve JSON con nombre del alimento, gramos, estado y si los gramos fueron estimados. Esa llamada recibe los últimos cuatro mensajes como contexto.
+> El backend utiliza el SDK de Google GenAI para llamar a Gemini. El parser envía como contexto hasta los últimos dos mensajes válidos, con un máximo de 400 caracteres de contenido por mensaje, y solicita JSON estructurado con nombre en español e inglés, gramos, estado y si la cantidad fue estimada.
 
-> Si se detectan alimentos, el backend ejecuta una segunda etapa: solicita a Ollama varias estimaciones nutricionales por 100 g. Cada estimación debe incluir calorías, proteína, carbohidratos y grasa. Las respuestas se validan, se descartan valores negativos o físicamente imposibles y se obtiene una mediana.
+> Si se detectan alimentos, el backend busca cada nombre en USDA FoodData Central, toma el primer resultado y solicita su ficha nutricional. Extrae energía, proteína, grasa, carbohidratos y fibra. La selección de la coincidencia depende de los resultados de búsqueda de USDA.
 
-> También se verifica si las calorías son coherentes con los macronutrientes mediante la fórmula de Atwater. Si no lo son, se corrige la energía. Los resultados se almacenan temporalmente en un `Map` en memoria.
+> Los valores por 100 g se escalan usando la cantidad reconocida por Gemini y se suman para crear el desglose y los totales. La caché `nutritionCache` mantiene resultados temporalmente en memoria durante la vida del backend.
 
-> Después se calcula un factor gramos/100 y se multiplican todos los nutrientes. Si hay varios alimentos, se suman sus totales. El backend devuelve texto Markdown por streaming.
+> El backend devuelve texto Markdown como `text/plain` al completar el procesamiento; no implementa streaming de tokens. Si no se detectan alimentos, muestra una indicación para que el usuario introduzca un alimento y una cantidad.
 
-> Si no se detectan alimentos, el backend activa una conversación normal de Ollama, también mediante streaming. React usa `ReadableStream` para leer fragmentos y reemplazar progresivamente la última burbuja.
+> React lee el cuerpo de la respuesta con `ReadableStream`, aunque actualmente el backend no genera una respuesta por fragmentos. Las claves de Gemini y USDA deben permanecer en el backend.
 
-> Docker separa frontend y backend. Ollama se ejecuta fuera de Compose en el host y el contenedor backend se conecta mediante `host.docker.internal`. ngrok publica el frontend.
+> Docker separa frontend y backend. Nginx sirve React y reenvía `/api/` al backend; ngrok publica el frontend. El Compose actual aún necesita pasar las credenciales de Gemini y USDA al contenedor backend.
 
-> Actualmente no existe base de datos ni autenticación. Toda la persistencia real está limitada a la caché en memoria y al estado del navegador.
+> Actualmente no existe base de datos, autenticación ni persistencia de comidas. Se planea añadir una pestaña para consultar el total de macros del día y guardar las comidas diarias, pero esa función todavía no forma parte del alcance implementado.
 
 ### Justificación de tecnologías
 
-- **React:** permite representar el estado conversacional y actualizaciones progresivas.
+- **React:** permite representar el estado conversacional y actualizar la interfaz con las respuestas del backend.
 - **Vite:** ofrece un flujo rápido de desarrollo y construcción.
 - **Express:** proporciona un servidor HTTP pequeño y directo.
-- **Ollama:** permite ejecutar modelos localmente y acceder a ellos mediante una API conocida.
-- **Gemma 3 12B:** modelo configurable usado como motor de extracción y estimación.
+- **Google Gemini API:** interpreta el texto del usuario y devuelve una extracción estructurada.
+- **USDA FoodData Central API:** proporciona datos nutricionales de los alimentos encontrados.
 - **Nginx:** sirve archivos estáticos y separa frontend de backend mediante proxy.
 - **Docker:** hace reproducibles las imágenes y coordinaciones.
 - **ngrok:** publica temporalmente el sistema sin desplegar infraestructura adicional.
@@ -1373,10 +1155,9 @@ Los problemas principales son:
 - Confiar en lenguaje natural sin perder estructura.
 - Separar la IA de los cálculos finales.
 - Manejar productos cocidos y crudos.
-- Estimar unidades distintas a gramos.
-- Reducir variación del modelo.
-- Detectar y corregir valores incoherentes.
-- Implementar streaming del backend al navegador.
+- Interpretar cantidades y unidades distintas a gramos.
+- Manejar resultados no encontrados o coincidencias incorrectas de USDA.
+- Manejar latencia, disponibilidad y cuotas de las APIs externas.
 - Publicar frontend y backend mediante un único dominio.
 
 ## 21. Reglas recomendadas para cambios futuros
@@ -1386,13 +1167,13 @@ Al pedir cambios a otra IA, conviene indicar las siguientes reglas:
 1. No inventar tecnologías inexistentes.
 2. No declarar una base de datos que no existe.
 3. No asumir autenticación.
-4. No asumir persistencia.
+4. No asumir persistencia ya implementada; el historial diario es una fase futura.
 5. No mover responsabilidades sin entender el pipeline nutricional.
-6. Mantener `grames/100` como cálculo central.
+6. Mantener `gramos / 100` como cálculo central.
 7. Mantener la separación entre extracción y cálculo.
-8. Validar Ollama antes de modificar el contrato HTTP.
+8. Mantener las claves de Gemini y USDA solo en el backend.
 9. Revisar el efecto de Docker y Nginx al cambiar rutas.
-10. Completar tests antes de refactorizar `backend/index.js`.
+10. Mantener consistentes el contrato `/api/chat` y el frontend.
 11. No subir credenciales al repositorio.
 12. Añadir variables al entorno en lugar de escribirlas directamente en Compose.
 
@@ -1401,12 +1182,12 @@ Al pedir cambios a otra IA, conviene indicar las siguientes reglas:
 Si se agregan cambios grandes, conviene seguir este orden:
 
 1. Asegurar variables de entorno y quitar el token ngrok.
-2. Dividir el backend en rutas y servicios.
+2. Continuar manteniendo las responsabilidades separadas entre rutas, controlador y servicios.
 3. Añadir validación estricta de `/api/chat`.
 4. Agregar manejo centralizado de errores.
 5. Extraer componentes frontend.
-6. Añadir base nutricional persistente o caché Redis.
-7. Agregar tests.
-8. Implementar autenticación si el sistema pasará a tener usuarios.
-9. Agregar historial persistente si se solicita.
-10. Ajustar Docker Compose para incluir Ollama o documentar su ejecución externa.
+6. Agregar tests.
+7. Implementar autenticación si el sistema pasará a tener usuarios.
+8. Diseñar e implementar el historial persistente de comidas y macros diarios cuando se priorice esa función.
+9. Crear una pestaña frontend para consultar las comidas y macros del día consumiendo ese historial.
+10. Ajustar Docker Compose para pasar credenciales de Gemini y USDA de forma segura.

@@ -52,7 +52,7 @@ export async function sendChat(req, res) {
             ? `${baseEnglish} ${stateHint}`
             : baseEnglish;
 
-        const results = await foodSearch(searchQuery);
+        const results = await foodSearch(searchQuery, "Foundation");
         const topMatch = Array.isArray(results) ? results[0] : null;
         const fdcId = topMatch?.fdcId;
 
