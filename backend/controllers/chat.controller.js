@@ -45,14 +45,11 @@ export async function sendChat(req, res) {
           continue;
         }
 
-        const stateHint =
-          state === "crudo" ? "raw" : state === "cocido" ? "cooked" : "";
-        const searchQuery =
-          stateHint && !baseEnglish.includes(stateHint)
-            ? `${baseEnglish} ${stateHint}`
-            : baseEnglish;
-
-        const results = await foodSearch(searchQuery, "Foundation");
+        const results = await foodSearch(
+          baseEnglish,
+          ["Foundation", "SR Legacy", "Survey (FNDDS)"],
+          { state, pageSize: 25 }
+        );
         const topMatch = Array.isArray(results) ? results[0] : null;
         const fdcId = topMatch?.fdcId;
 
