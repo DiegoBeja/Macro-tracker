@@ -4,11 +4,92 @@ import { ArrowUp, Loader2 } from 'lucide-react';
 import { sendChatMessage } from './services/chatApi';
 import './App.css';
 
+function parseTotalsBlock(totalsMarkdown = '') {
+  const lines = totalsMarkdown
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  let calories = '';
+  const macros = [];
+
+  for (const line of lines) {
+    const clean = line.replace(/^[-*]\s*/, '').replace(/\*\*/g, '').trim();
+    if (!clean) continue;
+
+    if (!calories && /kcal|calor/i.test(clean) && !clean.includes(':')) {
+      calories = clean;
+      continue;
+    }
+
+    const match = clean.match(/^([^:]+):\s*(.+)$/);
+    if (match) {
+      macros.push({
+        label: match[1].trim(),
+        value: match[2].trim(),
+      });
+    } else if (!calories) {
+      calories = clean;
+    } else {
+      macros.push({ label: '', value: clean });
+    }
+  }
+
+  return { calories, macros };
+}
+
+function AssistantMessageContent({ content }) {
+  const splitMatch = content.match(/\n###\s*Total(?:es[^\n]*)?\n([\s\S]*)$/i);
+
+  if (!splitMatch) {
+    return (
+      <div className="breakdown-plain">
+        <ReactMarkdown>{content}</ReactMarkdown>
+      </div>
+    );
+  }
+
+  const breakdownText = content.slice(0, splitMatch.index).trim();
+  const totalsRaw = splitMatch[1] || '';
+  const { calories, macros } = parseTotalsBlock(totalsRaw);
+
+  return (
+    <div className="nutrition-reply">
+      <div className="breakdown-plain">
+        <ReactMarkdown>{breakdownText}</ReactMarkdown>
+      </div>
+
+      {(calories || macros.length > 0) && (
+        <section className="totals-card" aria-label="Totales de la comida">
+          <div className="totals-title">Totales de la comida</div>
+          {calories && <div className="totals-calories">{calories}</div>}
+          {macros.length > 0 && (
+            <div
+              className="totals-grid"
+              style={{
+                gridTemplateColumns: `repeat(${Math.min(macros.length, 3)}, minmax(0, 1fr))`,
+              }}
+            >
+              {macros.map((m, idx) => (
+                <div key={`${m.label}-${idx}`} className="totals-macro-item">
+                  <div className="totals-macro-value">{m.value}</div>
+                  {m.label && <div className="totals-macro-label">{m.label}</div>}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}
+
 export default function App() {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const chatEndRef = useRef(null);
+  const textareaRef = useRef(null);
   const abortControllerRef = useRef(null);
 
   useEffect(() => {
@@ -19,8 +100,16 @@ export default function App() {
     return () => abortControllerRef.current?.abort();
   }, []);
 
+  // Ajusta la altura del textarea automáticamente hasta 120px
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+  }, [input]);
+
   const handleSubmit = async (e) => {
-    e.preventDefault();
+    e?.preventDefault();
     const trimmed = input.trim();
     if (!trimmed || isLoading) return;
 
@@ -42,7 +131,6 @@ export default function App() {
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
-    // El backend solo toma en cuenta los últimos mensajes para el parser
     const payloadMessages = updatedMessages.map(({ role, content }) => ({
       role,
       content,
@@ -81,13 +169,27 @@ export default function App() {
     }
   };
 
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSubmit();
+    }
+  };
+
   return (
     <div className="app">
       <main className="messages">
         {messages.length === 0 && (
           <div className="empty-state">
+            <h1>Macro Tracker</h1>
             <p>Escribe un alimento y su cantidad</p>
-            <p className="empty-state-example">150g de avena cruda</p>
+            <button
+              type="button"
+              className="empty-state-chip"
+              onClick={() => setInput('150g de avena cruda y 2 huevos cocidos')}
+            >
+              150g de avena cruda y 2 huevos cocidos
+            </button>
           </div>
         )}
 
@@ -95,7 +197,7 @@ export default function App() {
           <div key={msg.id} className={`bubble-row ${msg.role}`}>
             <div className="bubble">
               {msg.content ? (
-                <ReactMarkdown>{msg.content}</ReactMarkdown>
+                <AssistantMessageContent content={msg.content} />
               ) : (
                 <span className="typing-dots">
                   <span></span>
@@ -110,26 +212,30 @@ export default function App() {
       </main>
 
       <form className="composer" onSubmit={handleSubmit}>
-        <input
-          type="text"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="150g de avena cruda..."
-          disabled={isLoading}
-          className="composer-input"
-        />
-        <button
-          type="submit"
-          disabled={isLoading || !input.trim()}
-          className="send-button"
-          aria-label="Enviar"
-        >
-          {isLoading ? (
-            <Loader2 size={18} className="spin" />
-          ) : (
-            <ArrowUp size={18} />
-          )}
-        </button>
+        <div className="composer-pill">
+          <textarea
+            ref={textareaRef}
+            rows={1}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Ej. 150g de arroz blanco cocido..."
+            disabled={isLoading}
+            className="composer-input"
+          />
+          <button
+            type="submit"
+            disabled={isLoading || !input.trim()}
+            className="send-button"
+            aria-label="Enviar"
+          >
+            {isLoading ? (
+              <Loader2 size={18} className="spin" />
+            ) : (
+              <ArrowUp size={18} strokeWidth={2.5} />
+            )}
+          </button>
+        </div>
       </form>
     </div>
   );
