@@ -1,10 +1,17 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
-import App from './App.jsx'
+import {createBrowserRouter, RouterProvider} from "react-router-dom"
+import Summary from './pages/summaryMacros.jsx'
+import Chat from './pages/chat.jsx'
+
+const router = createBrowserRouter([
+  {path: "/chat", element: <Chat />},
+  {path: "summary", element: <Summary />},
+]);
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <App />
+    <RouterProvider router={router}/>
   </StrictMode>,
-)
+) 
