@@ -1,11 +1,13 @@
 .main{
     max-width: 600px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
 }
 
 .header{
     display: flex;
     align-items: center;
-    background-color: aquamarine;
     justify-content: space-between;
 }
 
@@ -13,16 +15,126 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    background-color: #f3f4f6;
+    border-radius: 20px;
+    padding: 10px;
+}
+
+.buttonDate{
+    background-color: transparent;
+    border: none;
+    color: #6b7280;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background-color 0.2s, color 0.2s;
+}
+
+.buttonDate:hover {
+  background-color: #f3f4f6;
+  color: #111827;
 }
 
 .dayMacro{
-    background-color: bisque;
+    background-color: #ffffff;
+    border: 1px;
     border-radius: 15px;
     padding: 20px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
 }
 
-.macros{
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 16px;
+.dayMacro h3 {
+  margin: 0 0 4px 0;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: #6b7280;
+}
+
+.dayMacro .calories{
+    margin: 0 0 16px 0;
+    font-size: 2rem;
+    font-weight: 700;
+    color: #111827;
+}
+
+.barra {
+  width: 100%;
+  height: 8px;
+  background-color: #f3f4f6;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 20px;
+}
+
+.barra-progreso {
+  height: 100%;
+  background-color: #2563eb;
+  border-radius: 999px;
+}
+
+.macros {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.macros > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px;
+}
+
+.macros > div span {
+  font-size: 0.8rem;
+  color: #6b7280;
+}
+
+.macros > div strong {
+  font-size: 1rem;
+  font-weight: 600;
+  color: #111827;
+}
+
+.meals {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mealCard {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 15px;
+  padding: 16px 20px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.mealCard h3 {
+  margin: 0 0 4px 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #111827;
+}
+
+.mealMacros {
+  margin: 0 0 12px 0;
+  font-size: 0.85rem;
+  color: #6b7280;
+}
+
+.mealItems {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mealItems li {
+  font-size: 0.92rem;
+  color: #1f2937;
 }
