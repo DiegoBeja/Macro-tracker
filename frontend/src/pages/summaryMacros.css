@@ -1,3 +1,28 @@
+.main{
+    max-width: 600px;
+}
+
 .header{
+    display: flex;
+    align-items: center;
     background-color: aquamarine;
+    justify-content: space-between;
+}
+
+.date{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.dayMacro{
+    background-color: bisque;
+    border-radius: 15px;
+    padding: 20px;
+}
+
+.macros{
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
 }
