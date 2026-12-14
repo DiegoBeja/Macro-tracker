@@ -1,8 +1,10 @@
 import "./summaryMacros.css"
-import { useState } from "react";
+import { use, useState } from "react";
+import { useNavigate } from "react-router-dom";
 
 export default function Summary(){
     const [date, setNewDate] = useState(new Date());
+    const navigate = useNavigate();
 
     const dayBefore = () => {
         const newDate = new Date(date);
@@ -20,8 +22,8 @@ export default function Summary(){
         <div className="main">
             <header className="header">
                 <div style={{flex: 1, display: "flex", justifyContent: "flex-start"}}>
-                    <button>
-                        chat
+                    <button className="buttonDate" onClick={() => navigate("/chat")}>
+                        ← chat
                     </button>
                 </div>
                 <p>Daily summary</p>
@@ -29,9 +31,9 @@ export default function Summary(){
             </header>
 
             <div className="date">
-                <button className="buttonDate" onClick={dayBefore}>Yesterday</button>
+                <button className="buttonDate" onClick={dayBefore}> ‹ Yesterday</button>
                 <p>{date.toLocaleDateString("es-MX")}</p>
-                <button className="buttonDate" onClick={dayAfter}>Tomorrow</button>
+                <button className="buttonDate" onClick={dayAfter}>Tomorrow › </button>
             </div>
             
             <section className="dayMacro">

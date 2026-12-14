@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import { ArrowUp, Loader2 } from 'lucide-react';
 import { sendChatMessage } from '../services/chatApi';
@@ -176,8 +177,15 @@ export default function Chat() {
     }
   };
 
+  const navigate = useNavigate();
+
   return (
     <div className="app">
+      <div style={{display: "flex", justifyContent: "end"}}>
+        <button className='buttonDate' onClick={() => navigate("/summary")}>
+          Summary →
+        </button>
+      </div>
       <main className="messages">
         {messages.length === 0 && (
           <div className="empty-state">

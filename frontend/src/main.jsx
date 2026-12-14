@@ -6,7 +6,7 @@ import Summary from './pages/summaryMacros.jsx'
 import Chat from './pages/chat.jsx'
 
 const router = createBrowserRouter([
-  {path: "/", element: <Chat />},
+  {path: "/chat", element: <Chat />},
   {path: "/summary", element: <Summary />},
 ]);
 
