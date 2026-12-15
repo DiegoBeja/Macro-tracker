@@ -10,6 +10,13 @@ services:
       - USDA_API_KEY=${USDA_API_KEY}
       - GEMINI_API_KEY=${GEMINI_API_KEY}
       - GEMINI_PARSER_MODEL=${GEMINI_PARSER_MODEL}
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_NAME=app_db
+      - DB_USER=diego
+      - DB_PASSWORD=diego17
+    depends_on:
+      - db
     restart: unless-stopped
 
   # Servidor Frontend (React PWA)

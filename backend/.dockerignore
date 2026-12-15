@@ -5,5 +5,4 @@ npm-debug.log*
 !.env.example
 .git
 .gitignore
-test.js
 coverage
