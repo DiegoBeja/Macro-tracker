@@ -34,3 +34,20 @@ services:
       - "app-frontend:80"
     depends_on:
       - app-frontend
+
+  db:
+    image: postgres:17-alpine
+    container_name: macro_db
+    restart: unless-stopped
+    environment:
+      - POSTGRES_PASSWORD=diego17
+      - POSTGRES_USER=diego
+      - POSTGRES_DB=app_db
+    ports:
+      - "5431:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
