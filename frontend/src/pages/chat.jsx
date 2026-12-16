@@ -40,6 +40,7 @@ function parseTotalsBlock(totalsMarkdown = '') {
 }
 
 function AssistantMessageContent({ content }) {
+  const [selectedMeal, setSelectedMeal] = useState(null);
   const splitMatch = content.match(/\n###\s*Total(?:es[^\n]*)?\n([\s\S]*)$/i);
 
   if (!splitMatch) {
@@ -53,6 +54,27 @@ function AssistantMessageContent({ content }) {
   const breakdownText = content.slice(0, splitMatch.index).trim();
   const totalsRaw = splitMatch[1] || '';
   const { calories, macros } = parseTotalsBlock(totalsRaw);
+
+  const options = [
+    { id: "desayuno", label: "Breakfast" },
+    { id: "comida", label: "Lunch" },
+    { id: "cena", label: "Dinner" },
+  ];
+
+  const handleSaveClick = () => {
+    if (!selectedMeal) return;
+    
+    if (onSaveMeal) {
+      onSaveMeal({
+        mealType: selectedMeal,
+        calories,
+        macros,
+        breakdownText,
+      });
+    } else {
+      console.log("Listo para guardar:", { selectedMeal, calories, macros });
+    }
+  };
 
   return (
     <div className="nutrition-reply">
@@ -79,6 +101,14 @@ function AssistantMessageContent({ content }) {
               ))}
             </div>
           )}
+          <div className='saveButtons'>
+            {options.map((option) => (
+              <button key={option.id} type='button' className={`btn-opcion ${selectedMeal === option.id ? "activo" : ""}`} onClick={() => setSelectedMeal(option.id)}>
+                {option.label}
+              </button>
+            ))}
+            <button type='button' className='boton-derecha btn-save' disabled={!selectedMeal}onClick={handleSaveClick}>Save</button>
+          </div>
         </section>
       )}
     </div>

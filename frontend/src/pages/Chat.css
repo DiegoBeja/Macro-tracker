@@ -324,3 +324,50 @@ body,
   background-color: #f3f4f6;
   color: #111827;
 }
+
+.saveButtons{
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.rightButton{
+  margin-left: auto;
+}
+
+.btn-opcion {
+  padding: 8px 16px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+/* Estilo cuando el botón está seleccionado */
+.btn-opcion.activo {
+  background-color: #2563eb;
+  color: white;
+  border-color: #2563eb;
+  font-weight: bold;
+}
+
+.boton-derecha {
+  margin-left: auto;
+}
+
+.btn-save {
+  padding: 8px 20px;
+  background-color: #16a34a;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+/* Estilo automático cuando disabled={true} */
+.btn-save:disabled {
+  background-color: #d1d5db;
+  color: #6b7280;
+  cursor: not-allowed;
+}
