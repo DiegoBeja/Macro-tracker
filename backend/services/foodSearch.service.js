@@ -67,7 +67,10 @@ async function searchFoodType(query, dataType, pageSize, signal) {
     });
 
     if (!response.ok) {
-        throw new Error(`Error in USDA API (${response.status})`);
+        const errorDetails = await response.text();
+        throw new Error(
+            `Error in USDA API (${response.status}) for data type "${dataType || "default"}": ${errorDetails}`
+        );
     }
 
     return response.json();
@@ -83,9 +86,36 @@ export async function foodSearch(query, dataType, { pageSize = 10, signal, state
     const searchTypes = dataTypes.length > 0 ? dataTypes : [""];
 
     try {
-        const responses = await Promise.all(
+        const settledResponses = await Promise.allSettled(
             searchTypes.map((type) => searchFoodType(trimmedQuery, type, pageSize, signal))
         );
+        const responses = [];
+        const failures = [];
+
+        settledResponses.forEach((result, index) => {
+            if (result.status === "fulfilled") {
+                responses.push(result.value);
+                return;
+            }
+
+            if (result.reason?.name === "AbortError") {
+                return;
+            }
+
+            failures.push(result.reason);
+            console.warn(
+                `USDA food search failed for data type "${searchTypes[index] || "default"}":`,
+                result.reason
+            );
+        });
+
+        if (responses.length === 0) {
+            if (failures.length === 0) {
+                return null;
+            }
+            throw new AggregateError(failures, "All USDA food searches failed");
+        }
+
         const foods = responses.flatMap((response) =>
             Array.isArray(response?.foods) ? response.foods : []
         );

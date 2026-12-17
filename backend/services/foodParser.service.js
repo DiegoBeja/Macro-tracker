@@ -60,7 +60,7 @@ const SYSTEM_INSTRUCTIONS = `
 
     Reglas de estado:
     - Si dice "crudo" o similar -> "crudo"
-    - Si dice "cocido", "hervido", "a la plancha", etc. -> "cocido"
+    - Si dice "cocido", "cocida", "hervido", "a la plancha", etc. -> "cocido"
     - Si no especifica -> "cocido"
 
     Si el mensaje no contiene alimentos (por ejemplo un saludo o pregunta general), devuelve {"alimentos": []}.
@@ -95,6 +95,7 @@ export async function mealsParse(message = []){
     try{
       parsed = JSON.parse(response.text);
     } catch{
+
       return [];
     }
 

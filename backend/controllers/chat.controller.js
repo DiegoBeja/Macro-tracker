@@ -92,6 +92,7 @@ export async function sendChat(req, res) {
     res.setHeader("Content-Type", "text/plain; charset=utf-8");
     return res.end(markdownResponse);
   } catch (error) {
+    console.error("Error processing chat request:", error);
     if (!res.headersSent) {
       return res.status(500).json({
         error: "Error",
