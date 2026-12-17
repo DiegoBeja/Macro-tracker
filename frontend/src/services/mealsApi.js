@@ -14,6 +14,21 @@ export async function getSummary(date, signal) {
     return response.json();
 }
 
-export async function registrerFood(){
-    const response = await fetch(`/api/meals`)
+export async function registrerFood(mealData, signal){
+    const response = await fetch(`/api/meals`, {
+        method: 'POST',
+        signal,
+        headers:{
+            'Content-Type': 'application/json',
+            'ngrok-skip-browser-warning': 'true',
+        },
+        body: JSON.stringify(mealData),
+    });
+
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || `Error del servidor (${response.status})`);
+    }
+
+    return response.json();
 }

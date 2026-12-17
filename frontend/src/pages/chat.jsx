@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import { ArrowUp, Loader2 } from 'lucide-react';
 import { sendChatMessage } from '../services/chatApi';
+import { registrerFood } from '../services/mealsApi';
 import './Chat.css';
 
 function parseTotalsBlock(totalsMarkdown = '') {
@@ -39,8 +40,9 @@ function parseTotalsBlock(totalsMarkdown = '') {
   return { calories, macros };
 }
 
-function AssistantMessageContent({ content }) {
+function AssistantMessageContent({ content, userPrompt, onSaveMeal }) {
   const [selectedMeal, setSelectedMeal] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
   const splitMatch = content.match(/\n###\s*Total(?:es[^\n]*)?\n([\s\S]*)$/i);
 
   if (!splitMatch) {
@@ -61,20 +63,50 @@ function AssistantMessageContent({ content }) {
     { id: "cena", label: "Dinner" },
   ];
 
-  const handleSaveClick = () => {
-    if (!selectedMeal) return;
-    
-    if (onSaveMeal) {
-      onSaveMeal({
-        mealType: selectedMeal,
-        calories,
-        macros,
-        breakdownText,
-      });
-    } else {
-      console.log("Listo para guardar:", { selectedMeal, calories, macros });
-    }
+  const extractNumber = (text = '') => {
+    const match = String(text).match(/[\d.]+/);
+    return match ? Number(match[0]) : 0;
   };
+
+  const findMacro = (keywords) => {
+    const item = macros.find((m) =>
+      keywords.some((kw) => m.label.toLowerCase().includes(kw))
+    );
+    return item ? extractNumber(item.value) : 0;
+  };
+
+  const handleSaveClick = async () => {
+    if (!selectedMeal || !onSaveMeal) return;
+    setIsSaving(true);
+
+    // Extrae gramos si el usuario escribió algo como "150g de arroz"
+    const grMatch = userPrompt?.match(/(\d+(?:\.\d+)?)\s*g/i);
+    const gr = grMatch ? Number(grMatch[1]) : 100;
+
+    // Construimos el objeto exacto que pide tu controlador saveMealEntry:
+    const mealPayload = {
+      name_food: userPrompt || 'Comida registrada',
+      kcal: extractNumber(calories) || findMacro(['calor', 'kcal', 'energ']),
+      protein: findMacro(['prote', 'protein']),
+      fats: findMacro(['grasa', 'fat', 'lípido']),
+      carbs: findMacro(['carbo', 'carb']),
+      fiber: findMacro(['fibra', 'fiber']),
+      gr,
+      state_food: 'cooked',
+      date: new Date().toLocaleDateString('en-CA'), // "YYYY-MM-DD"
+      meal_type: selectedMeal, // "desayuno", "comida" o "cena"
+    };
+
+    try {
+      await onSaveMeal(mealPayload);
+      alert('¡Comida guardada con éxito!');
+    } catch (err) {
+      console.error(err);
+      alert('Error al guardar: ' + err.message);
+    } finally {
+      setIsSaving(false);
+    }
+  }
 
   return (
     <div className="nutrition-reply">
@@ -107,7 +139,7 @@ function AssistantMessageContent({ content }) {
                 {option.label}
               </button>
             ))}
-            <button type='button' className='boton-derecha btn-save' disabled={!selectedMeal}onClick={handleSaveClick}>Save</button>
+            <button type='button' className='boton-derecha btn-save' disabled={!selectedMeal || isSaving} onClick={handleSaveClick}>{isSaving ? 'Saving...' : 'Save'}</button>
           </div>
         </section>
       )}
@@ -231,21 +263,30 @@ export default function Chat() {
           </div>
         )}
 
-        {messages.map((msg) => (
-          <div key={msg.id} className={`bubble-row ${msg.role}`}>
-            <div className="bubble">
-              {msg.content ? (
-                <AssistantMessageContent content={msg.content} />
-              ) : (
-                <span className="typing-dots">
-                  <span></span>
-                  <span></span>
-                  <span></span>
-                </span>
-              )}
+        {messages.map((msg, index) => {
+          const previousUserMsg =
+            msg.role === 'assistant' && index > 0 ? messages[index - 1]?.content : '';
+
+          return (
+            <div key={msg.id} className={`bubble-row ${msg.role}`}>
+              <div className="bubble">
+                {msg.content ? (
+                  <AssistantMessageContent
+                    content={msg.content}
+                    userPrompt={previousUserMsg}
+                    onSaveMeal={registrerFood}
+                  />
+                ) : (
+                  <span className="typing-dots">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                  </span>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
         <div ref={chatEndRef} />
       </main>
 
