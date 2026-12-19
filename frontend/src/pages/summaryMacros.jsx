@@ -92,19 +92,19 @@ export default function Summary(){
                         </div>
                         <div className="macros">
                             <div>
-                                <span>Proteína</span>
+                                <span>Protein</span>
                                 <strong>{getNutrient(summaryData.totals, "Protein")}g</strong>
                             </div>
                             <div>
-                                <span>Carbos</span>
+                                <span>Carbs</span>
                                 <strong>{getNutrient(summaryData.totals, "Carbohydrate, by difference")}g</strong>
                             </div>
                             <div>
-                                <span>Grasas</span>
+                                <span>Fats</span>
                                 <strong>{getNutrient(summaryData.totals, "Total lipid (fat)")}g</strong>
                             </div>
                             <div>
-                                <span>Fibra</span>
+                                <span>Fiber</span>
                                 <strong>{getNutrient(summaryData.totals, "Fiber, total dietary")}g</strong>
                             </div>
                         </div>
@@ -113,9 +113,9 @@ export default function Summary(){
                     <div className="meals">
                         {/* Renderizamos las 3 comidas dinámicamente */}
                         {[
-                            { key: "desayuno", title: "Desayuno" },
-                            { key: "comida", title: "Comida" },
-                            { key: "cena", title: "Cena" },
+                            { key: "desayuno", title: "Breakfast" },
+                            { key: "comida", title: "Lunch" },
+                            { key: "cena", title: "Dinner" },
                         ].map(({ key, title }) => {
                             const meal = summaryData.meals?.[key];
                             const kcal = getNutrient(meal?.subtotal, "Energy");
